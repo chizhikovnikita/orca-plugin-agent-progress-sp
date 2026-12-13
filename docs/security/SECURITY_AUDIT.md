@@ -1,6 +1,6 @@
 # Agent Progress SP — отчёт о безопасности
 
-13 декабря 2026 года. Репозиторий [chizhikovnikita/orca-plugin-agent-progress-sp](https://github.com/chizhikovnikita/orca-plugin-agent-progress-sp/tree/c63ea60e5aa8f4d99c7014d488915e407b279ed1), версия 0.2.1. Проверен `main` на `c63ea60e5aa8f4d99c7014d488915e407b279ed1`. До правок дерево было чистым. [Оригинал eRom/orca-plugin-agent-progress-sp](https://github.com/eRom/orca-plugin-agent-progress-sp/tree/c63ea60e5aa8f4d99c7014d488915e407b279ed1) имел тот же SHA, расхождение истории 0/0. Исправления находятся в ветке `audit/hardening`. Исходная ветка main сохранена.
+13 декабря 2026 года. Репозиторий [chizhikovnikita/orca-plugin-agent-progress-sp](https://github.com/chizhikovnikita/orca-plugin-agent-progress-sp/tree/c63ea60e5aa8f4d99c7014d488915e407b279ed1), версия 0.2.1. Проверен `main` на `c63ea60e5aa8f4d99c7014d488915e407b279ed1`. До правок дерево было чистым. [Оригинал eRom/orca-plugin-agent-progress-sp](https://github.com/eRom/orca-plugin-agent-progress-sp/tree/c63ea60e5aa8f4d99c7014d488915e407b279ed1) имел тот же SHA, расхождение истории 0/0. Исправления и отчёты включены в `main`. Временная ветка аудита удалена после слияния. Для получения проверенной ревизии с GitHub или из архива см. [инструкцию по установке](SECURE_INSTALLATION.md).
 
 **Решение о допуске** — только проверка в изоляции. Исходные файлы после исправлений привязаны к [SHA256SUMS](SHA256SUMS). Для рабочего компьютера остаётся обязательной проверка поведения в [тестовом профиле](SECURE_INSTALLATION.md).
 
