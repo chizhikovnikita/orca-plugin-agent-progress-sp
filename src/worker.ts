@@ -1,6 +1,7 @@
 // Le worker du plugin : relit les fichiers Superpowers des workspaces locaux toutes les 3 s, tient l'instantané,
 // les agents et la mémoire des ledgers, puis alimente le panneau et la barre d'état.
 import type { OrcaWorkerApi } from 'orca/worker'
+import { DEFAULT_LANGUAGE, LANGUAGE_KEY, interfaceLanguage, isInterfaceLanguage, type InterfaceLanguage } from './i18n'
 import {
   buildProject,
   externalPointers,
@@ -63,6 +64,8 @@ export function createProgressWorker(orca: OrcaWorkerApi, deps: ProgressDeps = {
   const agentsByWorkspace = new Map<string, AgentRow[]>()
   const paneStates = new Map<string, string>()
   let lastJson: string | null = null
+  let lastPublishedSnapshot: Snapshot | null = null
+  let language = DEFAULT_LANGUAGE
   let tickCount = 0
   let durations: number[] = []
   let inFlight: Promise<void> | null = null
@@ -96,12 +99,51 @@ export function createProgressWorker(orca: OrcaWorkerApi, deps: ProgressDeps = {
     const json = JSON.stringify(snapshot)
     if (json === lastJson) return
     lastJson = json
+    lastPublishedSnapshot = snapshot
     orca.panels.post('progress.changed', snapshot)
-    const bar = statusBarFor(snapshot)
+    await updateStatusBar(snapshot)
+  }
+
+  async function updateStatusBar(snapshot: Snapshot): Promise<void> {
+    const bar = statusBarFor(snapshot, language)
     try {
       await orca.host.call('statusBar.update', bar.visible ? { id: STATUS_ITEM, ...bar } : { id: STATUS_ITEM, visible: false })
     } catch (error) {
       log(`statusBar.update failed: ${errorSummary(error)}`)
+    }
+  }
+
+  function applyLanguage(next: InterfaceLanguage): void {
+    if (stopped || language === next) return
+    language = next
+    orca.panels.post('progress.interfaceLanguageChanged', { language })
+    if (lastPublishedSnapshot !== null) void updateStatusBar(lastPublishedSnapshot)
+  }
+
+  // Language storage runs independently of the scan and ledger memory.
+  async function loadLanguage(): Promise<void> {
+    try {
+      applyLanguage(interfaceLanguage(await orca.storage.get(LANGUAGE_KEY)))
+    } catch (error) {
+      log(`interfaceLanguage read failed: ${errorSummary(error)}`)
+    }
+  }
+
+  const languageReady = loadLanguage()
+  let languageWrites = languageReady
+
+  async function saveLanguage(next: unknown): Promise<{ saved: boolean }> {
+    if (!isInterfaceLanguage(next)) return { saved: false }
+    const write = languageWrites.then(async () => {
+      await orca.storage.set(LANGUAGE_KEY, next)
+      applyLanguage(next)
+    })
+    languageWrites = write.catch((error) => log(`interfaceLanguage write failed: ${errorSummary(error)}`))
+    try {
+      await write
+      return { saved: true }
+    } catch {
+      return { saved: false }
     }
   }
 
@@ -325,6 +367,13 @@ export function createProgressWorker(orca: OrcaWorkerApi, deps: ProgressDeps = {
       if (!hasTicked) await tick()
       return rebuild()
     }),
+
+    orca.panels.handle('progress.getInterfaceLanguage', async () => {
+      await languageReady
+      return { language }
+    }),
+
+    orca.panels.handle('progress.setInterfaceLanguage', async (input) => saveLanguage(input?.language)),
 
     orca.panels.handle('progress.openFile', async ({ workspaceId, path }) => {
       if (typeof workspaceId !== 'string' || typeof path !== 'string') return { opened: false }

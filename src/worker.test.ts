@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, assert, mockHost, mountWorker, test } from 'orca/testing'
+import { LANGUAGE_KEY } from './i18n'
 import type { AgentRow, Snapshot } from './protocol'
 import { createScanner, nodeScanFs, type ScanFs } from './scan'
 import * as main from './worker'
@@ -68,7 +69,7 @@ function context(workspaceId: string, displayName = `Name ${workspaceId}`): NonN
 }
 
 /** Un hôte dont chaque réponse lit l'état du test au moment de l'appel. */
-function makeHost(fixture: Fixture, storage?: Record<string, never>, overrides: Record<string, unknown> = {}) {
+function makeHost(fixture: Fixture, storage?: Record<string, string>, overrides: Record<string, unknown> = {}) {
   return mockHost({
     storage,
     results: {
@@ -150,9 +151,38 @@ test('shows the stage in the status bar for the focused workspace', async () => 
   await mounted.progress.tick()
 
   const update = paramsOf(lastOf(statusUpdates(mounted.host)))
-  assert.deepEqual(update, { id: 'progress', visible: true, text: 'Tasks 2/3', tone: 'neutral', tooltip: 'P · p' })
+  assert.deepEqual(update, { id: 'progress', visible: true, text: 'Задачи 2/3', tone: 'neutral', tooltip: 'P · p' })
   assert.deepEqual(mounted.test.refusals, [])
   await mounted.test.deactivate()
+})
+
+test('persists interfaceLanguage and updates the bar without rescanning or posting a snapshot', async () => {
+  const root = await tempRoot()
+  await seedWorkspace(root)
+  const fixture: Fixture = { rows: [row('w1', root)], context: context('w1'), agents: {} }
+  const host = makeHost(fixture, { [LANGUAGE_KEY]: 'unsupported' })
+  const mounted = await mountProgress(host)
+  await mounted.progress.tick()
+  const before = await snapshotOf(mounted)
+  const listCalls = host.callsOf('workspace.list').length
+  const posts = mounted.test.posts.length
+  const memory = host.data().storage[MEMORY_KEY]
+  assert.deepEqual(await mounted.test.request('progress.getInterfaceLanguage'), { language: 'ru' })
+  assert.deepEqual(await mounted.test.request('progress.setInterfaceLanguage', { language: 'en' }), { saved: true })
+  assert.equal(host.data().storage[LANGUAGE_KEY], 'en')
+  assert.deepEqual(host.data().storage[MEMORY_KEY], memory)
+  assert.equal(paramsOf(lastOf(statusUpdates(host))).text, 'Tasks 2/3')
+  assert.equal(host.callsOf('workspace.list').length, listCalls)
+  assert.equal(mounted.test.posts.length, posts + 1)
+  assert.deepEqual(lastOf(mounted.test.posts).payload, { language: 'en' })
+  assert.deepEqual(await snapshotOf(mounted), before)
+  await mounted.test.deactivate()
+
+  const restarted = await mountProgress(host)
+  assert.deepEqual(await restarted.test.request('progress.getInterfaceLanguage'), { language: 'en' })
+  await restarted.progress.tick()
+  assert.equal(paramsOf(lastOf(statusUpdates(host))).text, 'Tasks 2/3')
+  await restarted.test.deactivate()
 })
 
 test('has no focused workspace and a hidden status bar when readContext answers null', async () => {
@@ -486,7 +516,8 @@ test('never writes the memory until a read of it has succeeded, then keeps the s
   const stored = { 'p1:docs/superpowers/plans/gone.md': { projectKey: 'p1', total: 3, done: 3, lastSeenAt: 1, goneAt: Date.now() } }
   let reads = 0
   const host = makeHost(fixture, undefined, {
-    'storage.get': () => {
+    'storage.get': ({ key }: { key: string }) => {
+      if (key !== MEMORY_KEY) return { value: null }
       reads++
       if (reads === 1) throw new Error('storage unavailable')
       return { value: stored }
@@ -611,7 +642,7 @@ test('shows the work of a worktree on its project, with the agent whose terminal
   assert.equal(view.workstreams[0].branch, 'worktree-login')
   assert.ok(view.workstreams.some((item) => item.stage === 'spec' && item.workspaceId === 'w-main'))
   assert.deepEqual(view.agents, [{ terminalId: 't1', agent: 'claude', state: 'waiting', since: 5, workspaceId: 'w-main', location: 'main' }])
-  assert.deepEqual(paramsOf(lastOf(statusUpdates(mounted.host))), { id: 'progress', visible: true, text: 'Tasks 2/3', tone: 'warning', tooltip: 'P · p' })
+  assert.deepEqual(paramsOf(lastOf(statusUpdates(mounted.host))), { id: 'progress', visible: true, text: 'Задачи 2/3', tone: 'warning', tooltip: 'P · p' })
   assert.deepEqual(mounted.test.refusals, [])
   await mounted.test.deactivate()
 })
@@ -676,6 +707,6 @@ test('a workspace without a project id is its own project', async () => {
   const snapshot = await snapshotOf(mounted)
   assert.equal(snapshot.focusedProjectKey, 'f1')
   assert.equal(snapshot.live[0].projectKey, 'f1')
-  assert.equal(paramsOf(lastOf(statusUpdates(mounted.host))).text, 'Tasks 2/3')
+  assert.equal(paramsOf(lastOf(statusUpdates(mounted.host))).text, 'Задачи 2/3')
   await mounted.test.deactivate()
 })

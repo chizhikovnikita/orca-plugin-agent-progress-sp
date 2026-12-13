@@ -1,22 +1,23 @@
 // Les autres projets (table, repliée ou en tête) et les workspaces au repos.
-import { Collapsible, List, ListItem, Table } from 'orca'
+import { Collapsible, List, ListItem, Table, read } from 'orca'
+import type { Messages } from '../i18n'
 import type { ProjectView, RestingView } from '../protocol'
-import { ageText, agentCell, needsYouFirst, pluralize, stageCell } from './format'
-import { openWorkspace } from './state'
+import { ageText, agentCell, needsYouFirst, stageCell } from './format'
+import { clockAtom, openWorkspace } from './state'
 
 /** Une ligne par projet ; l'activer amène Orca sur le workspace de son chantier par défaut. */
-export function WorkTable({ views, label }: { views: readonly ProjectView[]; label: string }) {
+export function WorkTable({ views, label, copy }: { views: readonly ProjectView[]; label: string; copy: Messages }) {
   return (
     <Table
       label={label}
       columns={[
-        { key: 'project', label: 'Project', width: 'auto', minWidth: 'sm' },
-        { key: 'stage', label: 'Stage', width: 'sm' },
-        { key: 'agent', label: 'Agent', width: 'sm' },
+        { key: 'project', label: copy.project, width: 'auto', minWidth: 'sm' },
+        { key: 'stage', label: copy.stageColumn, width: 'sm' },
+        { key: 'agent', label: copy.agent, width: 'sm' },
       ]}
       rows={needsYouFirst(views).map((view) => ({
         key: view.projectKey,
-        cells: { project: view.name, stage: stageCell(view.workstreams[0]), agent: agentCell(view) },
+        cells: { project: view.name, stage: stageCell(view.workstreams[0], copy), agent: agentCell(view, copy) },
       }))}
       onRowAction={({ key }) => {
         const view = views.find((item) => item.projectKey === key)
@@ -26,23 +27,23 @@ export function WorkTable({ views, label }: { views: readonly ProjectView[]; lab
   )
 }
 
-export function OtherWork({ views }: { views: readonly ProjectView[] }) {
+export function OtherWork({ views, copy }: { views: readonly ProjectView[]; copy: Messages }) {
   const waiting = views.filter((view) => view.needsYou).length
-  const description = `${views.length} in progress${waiting > 0 ? ` · ${waiting} ${waiting === 1 ? 'needs' : 'need'} you` : ''}`
+  const description = waiting > 0 ? `${copy.workCount(views.length)} · ${copy.waitingCount(waiting)}` : copy.workCount(views.length)
   return (
-    <Collapsible title="Other work in progress" description={description}>
-      <WorkTable views={views} label="Other work in progress" />
+    <Collapsible title={copy.otherWork} description={description}>
+      <WorkTable views={views} label={copy.otherWork} copy={copy} />
     </Collapsible>
   )
 }
 
-export function AtRest({ resting }: { resting: readonly RestingView[] }) {
-  const now = Date.now()
+export function AtRest({ resting, copy }: { resting: readonly RestingView[]; copy: Messages }) {
+  const now = read(clockAtom)
   return (
-    <Collapsible title="At rest" description={`${pluralize(resting.length, 'workspace')}, nothing moved in 7 days`}>
-      <List label="Workspaces at rest">
+    <Collapsible title={copy.atRest} description={copy.restingCount(resting.length)}>
+      <List label={copy.restingWorkspaces}>
         {resting.map((item) => (
-          <ListItem key={item.workspaceId} title={item.name} description={`${item.lastDoc}, ${ageText(item.lastMovedAt, now)}`} icon="folder" />
+          <ListItem key={item.workspaceId} title={item.name} description={`${item.lastDoc}, ${ageText(item.lastMovedAt, now, copy)}`} icon="folder" />
         ))}
       </List>
     </Collapsible>

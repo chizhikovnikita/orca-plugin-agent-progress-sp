@@ -39,23 +39,31 @@ function topLevelMarkdown(dir: string): string[] {
 }
 
 /**
- * Décompte indépendant du parseur : numéros distincts des lignes de tâche dont le premier mot est `complete`.
+ * Independent count of task IDs marked `complete` or `завершено`.
  * Regex et dépliage volontairement réécrits ici, pour ne pas partager un défaut avec src/model/ledger.ts.
  */
 function countCompleteIds(text: string): number {
   const ids = new Set<string>()
   for (const line of text.split('\n')) {
-    const match = /^\s*(?:-\s+)?tasks?\s+(\d+[a-z]?(?:\s*[+,-]\s*\d+[a-z]?)*)\s*:\s*complete(?![a-z0-9_-])/i.exec(line)
+    const match = /^\s*(?:-\s+)?(?:tasks?|задач[аи])\s+(\d+[a-z]?(?:\s*[+,-]\s*\d+[a-z]?)*)\s*:\s*(?:complete|завершено)(?![\p{L}\p{N}_-])/iu.exec(line)
     if (!match) continue
+    const group: string[] = []
+    let valid = true
     for (const part of match[1].split(/[+,]/)) {
       const piece = part.trim().toLowerCase()
       const range = /^(\d+)\s*-\s*(\d+)$/.exec(piece)
       if (range) {
-        for (let n = Number(range[1]); n <= Number(range[2]); n += 1) ids.add(String(n))
+        const [start, end] = [Number(range[1]), Number(range[2])]
+        if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || end < start || end - start >= 100) {
+          valid = false
+          break
+        }
+        for (let n = start; n <= end; n += 1) group.push(String(n))
       } else if (piece !== '') {
-        ids.add(piece)
+        group.push(piece)
       }
     }
+    if (valid) for (const id of group) ids.add(id)
   }
   return ids.size
 }

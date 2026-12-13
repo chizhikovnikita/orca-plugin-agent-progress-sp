@@ -1,4 +1,5 @@
 // Contrat panneau <-> worker, déclaré une fois : le worker (src/worker.ts) et le panneau le lisent.
+import type { InterfaceLanguage } from './i18n'
 import type { Workstream } from './model/workstream'
 
 /** Un agent d'un workspace, tel que `agents.list` le rend. `since` = début de l'état courant (ms epoch). */
@@ -48,6 +49,8 @@ declare module 'orca' {
   interface PluginRequests {
     /** Le dernier instantané du worker. */
     'progress.snapshot': { output: Snapshot }
+    'progress.getInterfaceLanguage': { output: { language: InterfaceLanguage } }
+    'progress.setInterfaceLanguage': { input: { language: InterfaceLanguage }; output: { saved: boolean } }
     /** Ouvre un document dans un onglet d'Orca ; `opened: false` si le chemin sort du workspace. */
     'progress.openFile': { input: { workspaceId: string; path: string }; output: { opened: boolean } }
     /** Amène le terminal d'un agent au premier plan. */
@@ -58,5 +61,6 @@ declare module 'orca' {
   interface PluginPanelEvents {
     /** Posté à chaque panneau ouvert dès que l'instantané change ou que le focus bouge. */
     'progress.changed': Snapshot
+    'progress.interfaceLanguageChanged': { language: InterfaceLanguage }
   }
 }

@@ -23,6 +23,25 @@ test('returns no task for a plans/ file without task headings', async () => {
   assert.deepEqual(parsePlanTasks(await readFixture('rulings-no-task.md')), [])
 })
 
+test('reads Russian and canonical task headings and a Cyrillic spec path in the same plan', async () => {
+  const text = await readFixture('plan-ru.md')
+  assert.deepEqual(parsePlanTasks(text), [
+    { id: '1', title: 'Подготовить данные' },
+    { id: '2a', title: 'Добавить отчёт' },
+    { id: '3', title: 'Проверить результат' },
+  ])
+  assert.equal(planSpecPointer(text), 'docs/superpowers/specs/2026-01-01-отчёты-design.md')
+})
+
+test('localized spec pointers retain the first matching line, path grammar and header window', () => {
+  const valid = '**Спецификация:** `docs/superpowers/specs/отчёт.md`'
+  assert.equal(planSpecPointer(`**Spec:** missing\n${valid}`), null)
+  assert.equal(planSpecPointer('**Спецификация:** `docs/другое/отчёт.md`'), null)
+  assert.equal(planSpecPointer(`${'filler\n'.repeat(39)}${valid}`), 'docs/superpowers/specs/отчёт.md')
+  assert.equal(planSpecPointer(`${'filler\n'.repeat(40)}${valid}`), null)
+  assert.deepEqual(parsePlanTasks('# Задача 1: A\n##### Задача 2: B\nЗадача 3: C'), [])
+})
+
 test('lowercases task ids, ignores duplicates, accepts the title separators and heading levels', () => {
   const text = [
     '## TASK 3A - Letter id',

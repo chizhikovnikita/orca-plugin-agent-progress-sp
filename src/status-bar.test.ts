@@ -2,7 +2,9 @@
 import { assert, test } from 'orca/testing'
 import type { Stage, TaskRow, Workstream } from './model/workstream'
 import type { Snapshot } from './protocol'
-import { statusBarFor } from './status-bar'
+import { statusBarFor as localizedStatusBarFor } from './status-bar'
+
+const statusBarFor = (snapshot: Snapshot) => localizedStatusBarFor(snapshot, 'en')
 
 function task(id: string, status: TaskRow['status'], fix?: TaskRow['fix']): TaskRow {
   return { id, title: `task ${id}`, status, ...(fix ? { fix } : {}) }
@@ -103,4 +105,19 @@ test('is hidden without a focused project', () => {
 
 test('is hidden when the focused project has no live workstream', () => {
   assert.deepEqual(statusBarFor(snapshotOf([workstream('review')], { focused: 'p9' })), { visible: false })
+})
+
+test('localizes every status stage; label text and warning tone follow the same workstream', () => {
+  for (const [stage, ru, en] of [
+    ['intent', 'Замысел', 'Intent'],
+    ['spec', 'Спецификация', 'Spec'],
+    ['plan', 'План · 1 задача', 'Plan · 1 task'],
+    ['tasks', 'Задачи 1/1 · раунд исправлений 2/5', 'Tasks 1/1 · fix 2/5'],
+    ['review', 'Проверка', 'Review'],
+    ['done', 'Завершено', 'Done'],
+  ] as const) {
+    const snapshot = snapshotOf([workstream(stage, [task('1', 'fix', { round: 2, max: 5 })], { label: 'отчёты' })], { needsYou: true })
+    assert.deepEqual(localizedStatusBarFor(snapshot), { visible: true, text: ru, tone: 'warning', tooltip: 'Portal · отчёты' })
+    assert.deepEqual(localizedStatusBarFor(snapshot, 'en'), { visible: true, text: en, tone: 'warning', tooltip: 'Portal · отчёты' })
+  }
 })

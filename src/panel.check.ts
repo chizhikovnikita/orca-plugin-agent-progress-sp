@@ -1,6 +1,7 @@
 // Scénarios de `orca plugin check` et de `orca plugin shot --scenario` : le worker réel tourne sur le même hôte,
 // d'où `workspace.list` vide ; l'instantané que le panneau lit est celui de `progress.snapshot`.
 import { defineCheck } from 'orca/testing'
+import type { InterfaceLanguage } from './i18n'
 import type { ProjectAgent, ProjectView, ProjectWorkstream, Snapshot } from './protocol'
 import type { TaskRow } from './model/workstream'
 
@@ -109,11 +110,15 @@ function snapshot(live: ProjectView[], overrides: Partial<Snapshot> = {}): Snaps
   }
 }
 
-const stub = (value: Snapshot) => ({ results, requests: { 'progress.snapshot': value } })
+const stub = (value: Snapshot, language: InterfaceLanguage = 'ru') => ({
+  results,
+  requests: { 'progress.snapshot': value, 'progress.getInterfaceLanguage': { language } },
+})
 
 export default defineCheck({
   empty: stub(snapshot([], { anySuperpowers: false })),
   focused: stub(snapshot([view(), mobileApp, docsSite], { resting })),
+  focusedEnglish: stub(snapshot([view(), mobileApp, docsSite], { resting }), 'en'),
   focusedResting: stub(
     snapshot([mobileApp, docsSite], {
       focusedWorkspaceId: 'w-idle',

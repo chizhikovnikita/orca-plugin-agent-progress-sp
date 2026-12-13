@@ -281,6 +281,28 @@ test('externalPointers rejects paths outside the project and skips files in scan
   assert.deepEqual(externalPointers(input, ['/r'], { [external]: doc(external, planText()) }), [])
 })
 
+test('builds the same Cyrillic workstream from either grammar and limits linked plans to project roots', () => {
+  const planPath = '/r/docs/superpowers/plans/2026-11-17-отчёты.md'
+  const specPath = '/r/docs/superpowers/specs/2026-11-17-отчёты-design.md'
+  const spec = doc(specPath, '# Отчёты')
+  const ledgerPath = '/r/.superpowers/sdd/отчёты/progress.md'
+  const canonicalPlan = doc(planPath, `**Spec:** ${specPath}\n### Task 1: Подготовить\n### Task 2a: Проверить`)
+  const localizedPlan = doc(planPath, `**Спецификация:** ${specPath}\n### Задача 1: Подготовить\n### Задача 2a: Проверить`)
+  const canonicalLedger = doc(ledgerPath, ledgerText(planPath, ['Task 1: complete', 'Tasks 2A: fix round 2/5']))
+  const localizedLedger = doc(ledgerPath, `# Журнал SDD — план: ${planPath}\nЗадача 1: complete\nЗадачи 2A: раунд исправлений 2/5`)
+  const inputs = (plan: DocFile, ledger: DocFile) => [workspace('w1', '/r', { plans: [plan], specs: [spec], ledgers: [ledger] })]
+  for (const plan of [canonicalPlan, localizedPlan]) {
+    for (const ledger of [canonicalLedger, localizedLedger]) {
+      assert.deepEqual(build(inputs(plan, ledger)), build(inputs(canonicalPlan, canonicalLedger)))
+    }
+  }
+  const outside = ['/other/отчёты.md', '/r2/отчёты.md', '../отчёты.md', 'отчёты.txt', '\\\\server\\share\\отчёты.md']
+  for (const path of outside) {
+    const unsafe = doc(ledgerPath, `# Журнал SDD — план: ${path}\nЗадача 1: завершено`)
+    assert.deepEqual(externalPointers(files({ ledgers: [unsafe] }), ['/r'], {}), [])
+  }
+})
+
 test('externalPointers follows a linked plan within the project to a spec in another worktree', () => {
   const planPath = '/r/docs/superpowers/plans/archive/x.md'
   const specPath = '/r2/docs/superpowers/intents/archive/x.md'

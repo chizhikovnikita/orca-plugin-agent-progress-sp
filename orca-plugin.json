@@ -3,7 +3,7 @@
   "id": "agent-progress-sp",
   "name": "Agent Progress for Superpowers",
   "version": "0.2.1",
-  "description": "Requires Superpowers. Shows where each Superpowers plan stands, read from its spec, plan and ledger: the current project's tasks and agents, main checkout and worktrees together, the other work in progress, and the stage in the status bar.",
+  "description": "Shows project tasks, agents and stages from compatible Markdown specs, plans and SDD ledgers. Includes a Russian and English panel and status bar.",
   "author": { "name": "Romain Ecarnot", "url": "https://github.com/eRom" },
   "repository": "https://github.com/chizhikovnikita/orca-plugin-agent-progress-sp",
   "homepage": "https://github.com/chizhikovnikita/orca-plugin-agent-progress-sp",
@@ -40,10 +40,10 @@
   "pluginApi": 1,
   "main": "src/worker.ts",
   "contributes": {
-    "panels": [{ "id": "progress", "title": "Agent Progress", "icon": "activity", "entry": "src/panel.tsx", "ui": "components" }],
+    "panels": [{ "id": "progress", "title": "Прогресс выполнения / Agent Progress", "icon": "activity", "entry": "src/panel.tsx", "ui": "components" }],
     "events": [{ "on": "workspace.changed" }, { "on": "agent.status.changed" }],
     "statusBarItems": [{ "id": "progress", "icon": "activity", "command": "progress.toggle" }],
-    "commands": [{ "id": "progress.toggle", "title": "Agent Progress: Toggle the sidebar" }]
+    "commands": [{ "id": "progress.toggle", "title": "Переключить боковую панель / Toggle the sidebar" }]
   },
   "capabilities": [
     { "kind": "workspace:read" },

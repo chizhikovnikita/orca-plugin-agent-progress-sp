@@ -7,10 +7,14 @@ import { retryDelay, snapshotRetry } from './panel/state'
 import type { ProjectAgent, ProjectView, ProjectWorkstream, RestingView, Snapshot } from './protocol'
 
 let view: TestPanel | undefined
-afterEach(() => view?.unmount())
+afterEach(async () => {
+  await view?.unmount()
+  view = undefined
+})
 
 const NOW = Date.now()
 const DAY = 86_400_000
+const english = { 'progress.getInterfaceLanguage': { language: 'en' as const } }
 
 /** Un chantier vivant porté par le workspace `w1` (branche `main`), sauf surcharge. */
 function workstream(overrides: Partial<ProjectWorkstream> = {}): ProjectWorkstream {
@@ -75,9 +79,11 @@ type Calls = {
 }
 
 async function mountWith(initial: Snapshot): Promise<{ panel: TestPanel; calls: Calls }> {
+  await view?.unmount()
   const calls: Calls = { openFile: [], openWorkspace: [], focusTerminal: [] }
   const host = mockHost({
     requests: {
+      ...english,
       'progress.snapshot': initial,
       'progress.openFile': (input) => {
         calls.openFile.push(input)
@@ -112,21 +118,21 @@ const rowsOf = (panel: TestPanel, label: string | RegExp): Row[] => {
 const collapsibleTitled = (panel: TestPanel, title: string) =>
   panel.findAll({ type: 'Collapsible' }).find((element) => element.props.title === title)
 
-test('a snapshot without any Superpowers file draws the empty state', async () => {
+test('a snapshot without compatible Markdown draws the empty state', async () => {
   const { panel } = await mountWith(
     snapshot({ live: [], focusedWorkspaceId: null, focusedProjectKey: null, focused: null, anySuperpowers: false, localRoots: [] }),
   )
-  assert.ok(panel.find({ label: 'No Superpowers work in progress' }))
+  assert.ok(panel.find({ label: 'No work in progress' }))
   assert.match(
     String(panel.find({ type: 'EmptyState' })?.props.description),
-    /^Requires Superpowers\. This panel follows the specs, plans and ledgers that Superpowers writes in your workspaces\. Install Superpowers, start a brainstorm, and the work shows up here\.$/,
+    /^Add a compatible spec, plan or SDD ledger/,
   )
   assertClean(panel)
 })
 
 test('the header shows the focused workspace and its branch', async () => {
   const { panel } = await mountWith(snapshot())
-  assert.ok(panel.find({ type: 'Heading', text: 'Superpowers' }))
+  assert.ok(panel.find({ type: 'Heading', text: 'Agent Progress' }))
   assert.ok(panel.find({ text: 'acme-api · main' }))
   assertClean(panel)
 })
@@ -168,7 +174,7 @@ test('a workspace at the Tasks stage draws the strip, the progress and the task 
   assert.equal(panel.find({ type: 'Progress' })?.label, 'Tasks 3 of 7')
   const rows = rowsOf(panel, /^Tasks/)
   assert.equal(rows.length, 7)
-  assert.deepEqual(rows.map((row) => row.cells.status), ['Done', 'Done', 'Done', 'Fix 2/5', '·', '·', '·'])
+  assert.deepEqual(rows.map((row) => row.cells.status), ['Done', 'Done', 'Done', 'Fix 2/5', 'Not started', 'Not started', 'Not started'])
   assertClean(panel)
 })
 
@@ -396,7 +402,7 @@ test('several work items offer a Work selector, the most recent first, and the c
 
 test('a single work item draws no Work selector', async () => {
   const { panel } = await mountWith(snapshot())
-  assert.equal(panel.find({ type: 'Select' }), null)
+  assert.equal(panel.find({ type: 'Select', label: 'Work' }), null)
   assertClean(panel)
 })
 
@@ -568,6 +574,7 @@ test('a refused document open leaves a visible notice instead of failing silentl
   const plan = '/work/hq/docs/superpowers/plans/p.md'
   const host = mockHost({
     requests: {
+      ...english,
       'progress.snapshot': snapshot({ live: [projectView({ workstreams: [workstream({ docs: { plan } })] })] }),
       'progress.openFile': () => ({ opened: false }),
     },
@@ -586,19 +593,16 @@ test('the relative times carry the style of the line around them', async () => {
   ]
   const live = projectView({ agents, needsYou: true, workstreams: [workstream({ ledgerUpdatedAt: NOW - 20_000 })] })
   const { panel } = await mountWith(snapshot({ live: [live] }))
-  const times = panel.findAll({ type: 'RelativeTime' })
-  assert.equal(times.length, 3)
-  const byFormat = (format: string) => times.filter((element) => element.props.format === format)
-  const durations = byFormat('duration')
-  assert.equal(durations[0].props.tone, 'warning', 'the waiting agent time takes the warning tone')
-  assert.equal(durations[1].props.tone, undefined, 'a working agent time keeps the default tone')
-  assert.equal(byFormat('short')[0].props.muted, true, 'the footer time is muted like the footer')
+  assert.equal(panel.find({ type: 'Text', text: /^Claude needs you for \d+ min/ })?.props.tone, 'warning')
+  assert.equal(panel.find({ type: 'Text', text: /^Claude working for \d+ min/ })?.props.tone, undefined)
+  assert.equal(panel.find({ type: 'Text', text: /ledger updated / })?.props.muted, true)
   assertClean(panel)
 })
 
 test('a failed first snapshot shows a notice that the next snapshot clears', async () => {
   const host = mockHost({
     requests: {
+      ...english,
       'progress.snapshot': () => {
         throw new Error('worker down')
       },
@@ -618,6 +622,7 @@ test('a failed document open leaves a notice that the next snapshot clears', asy
   const first = snapshot({ live: [projectView({ workstreams: [workstream({ docs: { plan } })] })] })
   const host = mockHost({
     requests: {
+      ...english,
       'progress.snapshot': first,
       'progress.openFile': () => ({ opened: false }),
     },
@@ -653,6 +658,7 @@ test('a first snapshot request that fails is retried until a snapshot arrives, w
   let calls = 0
   const host = mockHost({
     requests: {
+      ...english,
       'progress.snapshot': () => {
         calls += 1
         if (calls === 1) throw new Error('awaiting approval')
@@ -678,6 +684,7 @@ test('slow snapshot requests are retried without waiting for them, and stop for 
   const stale = snapshot({ focused: { workspaceId: 'w1', name: 'stale-reply', branch: null } })
   const host = mockHost({
     requests: {
+      ...english,
       'progress.snapshot': async () => {
         calls += 1
         // `mount` et `post` attendent les appels en cours : seul le premier échoue vite, les relances répondent tard.
@@ -704,6 +711,7 @@ test('closing the panel stops the snapshot retries', async () => {
   let calls = 0
   const host = mockHost({
     requests: {
+      ...english,
       'progress.snapshot': () => {
         calls += 1
         throw new Error('worker down')
@@ -714,9 +722,72 @@ test('closing the panel stops the snapshot retries', async () => {
   view = panel
   await waitUntil(() => calls >= 2, 'a retry')
   await panel.unmount()
+  view = undefined
   const callsAtClose = calls
   await sleep(60)
   assert.equal(calls, callsAtClose, 'no request is sent after the panel is closed')
+})
+
+test('switches visible and accessible labels in place and preserves the selected work', async () => {
+  const saves: string[] = []
+  let snapshots = 0
+  const first = workstream({ key: 'first', label: 'архив', stage: 'plan' })
+  const chosen = workstream({
+    key: 'second', label: 'отчёты', tasks: [{ id: '1', title: 'Добавить отчёт', status: 'fix', fix: { round: 2, max: 5 } }],
+    tasksDone: 0, tasksTotal: 1, ledgerUpdatedAt: NOW - 60_000, unparsedLines: 2, notes: ['plan not found'],
+    docs: { plan: '/work/hq/отчёты.md' },
+  })
+  const agents: ProjectAgent[] = [{ terminalId: 't1', agent: null, state: 'working', since: NOW - 60_000, workspaceId: 'w1', location: 'main' }]
+  const host = mockHost({
+    requests: {
+      'progress.getInterfaceLanguage': { language: 'ru' },
+      'progress.setInterfaceLanguage': ({ language }) => {
+        saves.push(language)
+        return { saved: true }
+      },
+      'progress.snapshot': () => {
+        snapshots++
+        return snapshot({ live: [projectView({ workstreams: [first, chosen], agents })] })
+      },
+    },
+  })
+  const panel = await mount(panelModule, { host })
+  view = panel
+  const language = { type: 'Select', label: 'Язык интерфейса' } as const
+  assert.deepEqual(panel.find(language)?.props.options, [{ value: 'ru', label: 'Русский' }, { value: 'en', label: 'English' }])
+  await panel.select({ type: 'Select', label: 'План работы' }, 'second')
+  assert.ok(panel.find({ type: 'Progress', label: 'Выполнено задач: 0 из 1' }))
+  assert.ok(panel.find({ type: 'IconButton', label: 'Перейти к терминалу' }))
+  assert.equal(rowsOf(panel, 'Задачи плана «отчёты»')[0].cells.status, 'Раунд исправлений 2/5')
+  assert.ok(panel.find({ text: /Нераспознанные строки: 2 · план не найден/ }))
+  await panel.select(language, 'en')
+  await panel.post('progress.interfaceLanguageChanged', { language: 'en' })
+
+  assert.deepEqual(saves, ['en'])
+  assert.equal(panel.valueOf({ type: 'Select', label: 'Interface language' }), 'en')
+  assert.equal(panel.valueOf({ type: 'Select', label: 'Work' }), 'second')
+  assert.ok(panel.find({ type: 'Progress', label: 'Tasks 0 of 1' }))
+  assert.ok(panel.find({ type: 'IconButton', label: 'Go to terminal' }))
+  assert.deepEqual(rowsOf(panel, 'Tasks of отчёты')[0].cells, { id: '1', title: 'Добавить отчёт', status: 'Fix 2/5' })
+  assert.equal(snapshots, 1)
+  assertClean(panel)
+})
+
+test('a refused language write keeps the current labels and displays a translated notice', async () => {
+  const host = mockHost({
+    requests: {
+      'progress.getInterfaceLanguage': { language: 'ru' },
+      'progress.setInterfaceLanguage': { saved: false },
+      'progress.snapshot': snapshot(),
+    },
+  })
+  const panel = await mount(panelModule, { host })
+  view = panel
+  const language = { type: 'Select', label: 'Язык интерфейса' } as const
+  await panel.select(language, 'en')
+  assert.equal(panel.valueOf(language), 'ru')
+  assert.ok(panel.find({ text: 'Не удалось сохранить язык интерфейса.' }))
+  assertClean(panel)
 })
 
 test('document buttons use the same path rules on Windows and POSIX', () => {

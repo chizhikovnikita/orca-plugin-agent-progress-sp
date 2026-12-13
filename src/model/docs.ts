@@ -5,14 +5,15 @@
 export type PlanTask = { id: string; title: string }
 
 // Titre de tâche d'un plan : `### Task 3: titre`, `## Task 3a - titre`, `#### task 4. titre`.
-const TASK_HEADING = /^#{2,4}\s*Task\s+(\d+[a-z]?)\s*[:.\-–]?\s*(.*)$/i
+const TASK_HEADING = /^#{2,4}\s*(?:Task|Задач[аи])\s+(\d+[a-z]?)\s*[:.\-–—]?\s*(.*)$/i
+const SPEC_POINTER = /^\s*\*\*(?:Spec|Спецификация)\s?:\*\*/
 
 // Fenêtres de lecture des pointeurs : l'en-tête d'un document, jamais son corps.
 const PLAN_POINTER_LINES = 40
 const SPEC_POINTER_LINES = 5
 
 // Chemin `docs/superpowers/<dossier>/<fichier>.md`, avec ou sans backticks, dans un lien Markdown ou non.
-const DOC_PATH = /(?:[^\s`()[\]<>]*[/\\])?docs[/\\]superpowers[/\\][^/\\\s`()[\]<>]+[/\\][^/\\\s`()[\]<>]+\.md\b/i
+const DOC_PATH = /(?:[^\s`()[\]<>]*[/\\])?docs[/\\]superpowers[/\\](?:[^/\\\s`()[\]<>]+[/\\])+[^/\\\s`()[\]<>]+\.md\b/i
 const INTENT_PATH = /(?:[^\s`()[\]<>]*[/\\])?docs[/\\]superpowers[/\\]intents[/\\][^/\\\s`()[\]<>]+\.md\b/i
 // Nom nu `YYYY-MM-DD-<sujet>-intent.md`, sans dossier.
 const BARE_INTENT_NAME = /\d{4}-\d{2}-\d{2}-[^\s`/()[\]]*-intent\.md/
@@ -39,10 +40,10 @@ export function parsePlanTasks(text: string): PlanTask[] {
   return tasks
 }
 
-/** Chemin de la spec citée par un plan : 1er chemin de la 1re ligne `**Spec:**` ou `**Spec :**` des 40 premières lignes. */
+/** First path on the first recognized spec line within the plan's 40-line header. */
 export function planSpecPointer(text: string): string | null {
   for (const line of splitLines(text).slice(0, PLAN_POINTER_LINES)) {
-    if (!/^\s*\*\*Spec\s?:\*\*/.test(line)) continue
+    if (!SPEC_POINTER.test(line)) continue
     return DOC_PATH.exec(line)?.[0] ?? null
   }
   return null

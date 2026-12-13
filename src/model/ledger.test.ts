@@ -29,6 +29,36 @@ test('reads the upstream inline ledger', async () => {
   assert.equal(ledger.unparsedLines, 0)
 })
 
+test('reads a Russian ledger with mixed task prefixes and canonical state markers', async () => {
+  const ledger = await readFixture('mixed-ru.md')
+  assert.equal(ledger.planPath, 'docs/superpowers/plans/2026-01-01-отчёты.md')
+  assert.deepEqual(ledger.tasks, {
+    '1': { kind: 'done' },
+    '2a': { kind: 'fix', round: 2, max: 5 },
+    '3': { kind: 'done' },
+  })
+  assert.equal(ledger.unparsedLines, 2)
+})
+
+test('shares canonical headers, grouped IDs and bounded range rules across the two grammars', () => {
+  const text = [
+    '# SDD ledger – plan: docs/superpowers/plans/отчёты.md',
+    '- Задачи 2-4, 6A: ВЫПОЛНЯЕТСЯ',
+    'Tasks 2+3: ЗАВЕРШЕНО',
+    'Задача 4: complete',
+    'Задачи 1-101: завершено',
+    'Задачи 9007199254740992-9007199254740992: complete',
+  ].join('\r\n')
+  assert.deepEqual(parseLedger(text), {
+    planPath: 'docs/superpowers/plans/отчёты.md',
+    tasks: {
+      '2': { kind: 'done' }, '3': { kind: 'done' }, '4': { kind: 'done' }, '6a': { kind: 'in-progress' },
+    },
+    unparsedLines: 2,
+  })
+  assert.equal(parseLedger('\n# Журнал SDD — план: план.md').planPath, null)
+})
+
 test('reads bulleted tasks and counts exactly the one unknown line', async () => {
   const ledger = await readFixture('drift-bullets.md')
   assert.equal(ledger.planPath, '/work/demo/docs/superpowers/plans/2026-11-16-demo-plugin.md')

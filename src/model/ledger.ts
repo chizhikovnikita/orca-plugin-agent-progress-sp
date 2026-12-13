@@ -14,20 +14,20 @@ export type LedgerRead = {
 }
 
 // `# SDD ledger — plan: <chemin>` ou `# SDD ledger - plan: <chemin>`.
-const HEADER = /^#\s*SDD ledger\s*[—–-]\s*plan:\s*(\S.*?)\s*$/
+const HEADER = /^#\s*(?:SDD ledger\s*[—–-]\s*plan:|Журнал SDD\s*[—–-]\s*план:)\s*(\S.*?)\s*$/
 // Puce optionnelle, `Task` ou `Tasks`, liste de numéros, deux-points avec ou sans espace avant.
-const TASK_LINE = /^\s*(?:-\s+)?Tasks?\s+(\d+[a-z]?(?:\s*[+,-]\s*\d+[a-z]?)*)\s*:\s*(.*)$/i
+const TASK_LINE = /^\s*(?:-\s+)?(?:Tasks?|Задач[аи])\s+(\d+[a-z]?(?:\s*[+,-]\s*\d+[a-z]?)*)\s*:\s*(.*)$/i
 const FIRST_WORD = /^([\p{L}][\p{L}\p{N}_-]*)/u
 // Forme upstream « Task N: no named agents to release » : connue, sans effet (on ne retient pas tout `no …`).
 const NO_AGENTS_TO_RELEASE = /^no\s+named\s+agents\s+to\s+release(?![\p{L}\p{N}_-])/iu
-const FIX_ROUND = /^fix\s+round\s+(\d+)\s*\/\s*(\d+)(?!\d)/i
+const FIX_ROUND = /^(?:fix\s+round|раунд\s+исправлений)\s+(\d+)\s*\/\s*(\d+)(?!\d)/i
 
 // Une plage plus longue que ça n'est pas une plage de tâches : on la refuse au lieu de l'étendre.
 const MAX_RANGE_SPAN = 100
 
 // Mots connus sans effet sur l'état : journal, hors v1.
 const NO_EFFECT_WORDS = new Set(['minor', 'parked', 'ruling', 'released', 'note', 'base'])
-const IN_PROGRESS_WORDS = new Set(['dispatched', 'review', 'implemented', 'implementer', 're-review'])
+const IN_PROGRESS_WORDS = new Set(['dispatched', 'review', 'implemented', 'implementer', 're-review', 'выполняется'])
 
 /** Développe `3+4`, `2-4`, `1, 3a` en numéros minuscules ; null si la liste n'est pas lisible. */
 function expandNumbers(list: string): string[] | null {
@@ -38,7 +38,7 @@ function expandNumbers(list: string): string[] | null {
     if (range) {
       const start = Number(range[1])
       const end = Number(range[2])
-      if (end < start || end - start >= MAX_RANGE_SPAN) return null
+      if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || end < start || end - start >= MAX_RANGE_SPAN) return null
       for (let n = start; n <= end; n += 1) numbers.push(String(n))
     } else if (/^\d+[a-z]?$/i.test(trimmed)) {
       numbers.push(trimmed.toLowerCase())
@@ -54,8 +54,8 @@ function readEffect(rest: string): TaskState | 'none' | null {
   if (NO_AGENTS_TO_RELEASE.test(rest)) return 'none'
   const word = FIRST_WORD.exec(rest)?.[1].toLowerCase()
   if (word === undefined) return null
-  if (word === 'complete') return { kind: 'done' }
-  if (word === 'fix') {
+  if (word === 'complete' || word === 'завершено') return { kind: 'done' }
+  if (word === 'fix' || word === 'раунд') {
     const round = FIX_ROUND.exec(rest)
     return round ? { kind: 'fix', round: Number(round[1]), max: Number(round[2]) } : null
   }
