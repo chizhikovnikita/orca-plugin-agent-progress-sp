@@ -225,7 +225,7 @@ test('keeps the previous result and the memory of a project whose scan throws', 
   const fs: ScanFs = {
     ...nodeScanFs,
     readdir: async (path) => {
-      if (broken && path.endsWith('/docs/superpowers/plans')) throw Object.assign(new Error('permission denied'), { code: 'EACCES' })
+      if (broken && path.endsWith(join('docs', 'superpowers', 'plans'))) throw Object.assign(new Error('permission denied'), { code: 'EACCES' })
       return nodeScanFs.readdir(path)
     },
   }
@@ -240,7 +240,8 @@ test('keeps the previous result and the memory of a project whose scan throws', 
   assert.equal(workstream.stage, 'tasks')
   const stored = host.data().storage[MEMORY_KEY] as Record<string, { goneAt?: number }>
   assert.ok(Object.values(stored).every((entry) => entry.goneAt === undefined))
-  assert.ok(mounted.test.logs.some((line) => line.includes('permission denied')))
+  assert.ok(mounted.test.logs.some((line) => line.includes('scan failed: EACCES')))
+  assert.ok(mounted.test.logs.every((line) => !line.includes('permission denied')))
   await mounted.test.deactivate()
 })
 
@@ -292,7 +293,7 @@ test('relists agents once per real state change and flags waiting agents', async
   await mounted.test.deactivate()
 })
 
-test('keeps the same workstream key from tick to tick when the plan is external', async () => {
+test('keeps a stable key and only the ledger count when the plan is outside the project', async () => {
   const root = await tempRoot()
   const other = await tempRoot()
   const externalPlan = await put(other, PLAN_REL, PLAN_TEXT)
@@ -305,9 +306,10 @@ test('keeps the same workstream key from tick to tick when the plan is external'
   await mounted.progress.tick()
   const second = (await snapshotOf(mounted)).live[0].workstreams[0]
 
-  assert.equal(first.tasksTotal, 3)
+  assert.equal(first.tasksTotal, 1)
+  assert.equal(first.docs.plan, undefined)
   assert.equal(second.key, first.key)
-  assert.equal(second.tasksTotal, 3)
+  assert.equal(second.tasksTotal, 1)
   assert.deepEqual(mounted.test.refusals, [])
   await mounted.test.deactivate()
 })
@@ -425,6 +427,7 @@ test('prefers the requested workspace when several roots contain the path', asyn
   const outer = await tempRoot()
   const inner = join(outer, 'nested')
   await mkdir(inner, { recursive: true })
+  await put(inner, 'a.md', '# document')
   const fixture: Fixture = { rows: [row('outer', outer), row('inner', inner)], context: null, agents: {} }
   const mounted = await mountProgress(makeHost(fixture))
   await mounted.progress.tick()

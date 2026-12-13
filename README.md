@@ -1,17 +1,21 @@
+> **Fork** [chizhikovnikita/orca-plugin-agent-progress-sp](https://github.com/chizhikovnikita/orca-plugin-agent-progress-sp), derived from [eRom/orca-plugin-agent-progress-sp](https://github.com/eRom/orca-plugin-agent-progress-sp). For a reviewed revision, follow the [installation and verification guide](docs/security/SECURE_INSTALLATION.md). Replace `<reviewed-40-hex-commit>` with the full approved SHA once published.
+
 # Agent Progress for Superpowers
 
 ![](cover.png)
 
-**This plugin requires [Superpowers](https://github.com/obra/superpowers).** It shows where each Superpowers plan stands, and it has nothing to show in a workspace that has no Superpowers files. It requires Orca 1.4.259 or later and was tested on Orca 1.4.261 with Superpowers v7.0.2.
+**This plugin requires [Superpowers](https://github.com/chizhikovnikita/superpowers).** It shows where each Superpowers plan stands, and it has nothing to show in a workspace that has no Superpowers files. It requires Orca 1.4.259 or later and was tested on Orca 1.4.261 with Superpowers v7.0.2.
 
 It reads the files Superpowers leaves in your workspaces (spec, plan, and the subagent-driven-development ledger) and turns them into one card per project: the stage, the tasks, the agents of the project, and whether something is waiting for you. A status bar item follows the project of the active workspace.
 
 ## Install
 
-From the command line:
+Open **Settings → Plugins → Add plugin → From a Git URL** and paste `https://github.com/chizhikovnikita/orca-plugin-agent-progress-sp.git#<reviewed-40-hex-commit>`.
+
+Or from the command line:
 
 ```sh
-orca plugin install eRom/orca-plugin-agent-progress-sp
+orca plugin install 'https://github.com/chizhikovnikita/orca-plugin-agent-progress-sp.git#<reviewed-40-hex-commit>'
 ```
 
 Orca shows the access the plugin asks for (see [Access requested, and why](#access-requested-and-why)) and enables it once you approve. The **Agent Progress** panel then appears in the right sidebar, and the status bar item appears when the project of the active workspace has live work.
@@ -78,7 +82,7 @@ The plugin runs as a trusted worker and declares exactly four capabilities, and 
 | `workspace:write` | Open a document in an Orca tab, bring a terminal to the front, switch to a workspace, and toggle the right sidebar. Despite its name, this capability is not used to write files. |
 | `storage:own` | Remember which ledgers were seen, to recognize Done after a ledger disappears. |
 
-Reading the files is done by the worker itself: it reads only `docs/superpowers/intents`, `docs/superpowers/specs` and `docs/superpowers/plans`, and the ledgers under `.superpowers/sdd` of your local workspaces, plus the documents those files point to by absolute path.
+The worker reads Markdown in `docs/superpowers/intents`, `docs/superpowers/specs` and `docs/superpowers/plans`, ledgers under `.superpowers/sdd`, and linked Markdown inside listed local workspaces of the same project. Documents outside those roots are skipped.
 
 ## Reads only
 

@@ -12,8 +12,8 @@ const PLAN_POINTER_LINES = 40
 const SPEC_POINTER_LINES = 5
 
 // Chemin `docs/superpowers/<dossier>/<fichier>.md`, avec ou sans backticks, dans un lien Markdown ou non.
-const DOC_PATH = /docs\/superpowers\/[^/\s`()[\]]+\/[^/\s`()[\]]+\.md/
-const INTENT_PATH = /docs\/superpowers\/intents\/[^/\s`()[\]]+\.md/
+const DOC_PATH = /(?:[^\s`()[\]<>]*[/\\])?docs[/\\]superpowers[/\\][^/\\\s`()[\]<>]+[/\\][^/\\\s`()[\]<>]+\.md\b/i
+const INTENT_PATH = /(?:[^\s`()[\]<>]*[/\\])?docs[/\\]superpowers[/\\]intents[/\\][^/\\\s`()[\]<>]+\.md\b/i
 // Nom nu `YYYY-MM-DD-<sujet>-intent.md`, sans dossier.
 const BARE_INTENT_NAME = /\d{4}-\d{2}-\d{2}-[^\s`/()[\]]*-intent\.md/
 

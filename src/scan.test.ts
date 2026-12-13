@@ -1,5 +1,5 @@
 // Joue le scanner sur un dossier temporaire peuplé à la main, avec un ScanFs qui compte les lectures.
-import { mkdir, mkdtemp, rm, truncate, utimes, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, realpath, rm, symlink, truncate, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { assert, test } from 'orca/testing'
@@ -8,7 +8,7 @@ import { createScanner, nodeScanFs, type ScanFs } from './scan'
 async function withTempRoot(run: (root: string) => Promise<void>): Promise<void> {
   const root = await mkdtemp(join(tmpdir(), 'agent-progress-sp-scan-'))
   try {
-    await run(root)
+    await run(await realpath(root))
   } finally {
     // Nettoyage du dossier créé par le test lui-même.
     await rm(root, { recursive: true, force: true })
@@ -26,8 +26,7 @@ async function put(root: string, relativePath: string, text = '# doc\n'): Promis
 function countingFs(): { fs: ScanFs; reads: string[] } {
   const reads: string[] = []
   const fs: ScanFs = {
-    readdir: (path) => nodeScanFs.readdir(path),
-    stat: (path) => nodeScanFs.stat(path),
+    ...nodeScanFs,
     readFile: (path, encoding) => {
       reads.push(path)
       return nodeScanFs.readFile(path, encoding)
@@ -102,32 +101,32 @@ test('readExternal returns only existing files and shares the cache', async () =
     const { fs, reads } = countingFs()
     const scanner = createScanner(fs)
 
-    const result = await scanner.readExternal([present, absent])
+    const result = await scanner.readExternal([present, absent], [root])
     assert.deepEqual(Object.keys(result), [present])
     assert.equal(result[present].text, 'external')
 
     reads.length = 0
-    await scanner.readExternal([present])
+    await scanner.readExternal([present], [root])
     assert.equal(reads.length, 0)
   })
 })
 
 test('rejects when a directory cannot be read instead of returning empty lists', async () => {
-  const denied: ScanFs = {
-    readdir: async () => {
-      throw Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' })
-    },
-    stat: nodeScanFs.stat,
-    readFile: nodeScanFs.readFile,
-  }
-  let failure: unknown = null
-  try {
-    await createScanner(denied).scanWorkspace('/anywhere')
-  } catch (error) {
-    failure = error
-  }
-  assert.ok(failure instanceof Error)
-  assert.ok((failure as Error).message.includes('EACCES'))
+  await withTempRoot(async (root) => {
+    await mkdir(join(root, 'docs/superpowers/plans'), { recursive: true })
+    const denied: ScanFs = {
+      ...nodeScanFs,
+      readdir: async () => { throw Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' }) },
+    }
+    let failure: unknown = null
+    try {
+      await createScanner(denied).scanWorkspace(root)
+    } catch (error) {
+      failure = error
+    }
+    assert.ok(failure instanceof Error)
+    assert.ok((failure as Error).message.includes('EACCES'))
+  })
 })
 
 const MIB = 1_048_576
@@ -135,10 +134,10 @@ const MIB = 1_048_576
 test('readExternal omits a file whose stat or read throws instead of rejecting', async () => {
   await withTempRoot(async (root) => {
     const good = await put(root, 'elsewhere/good.md', 'fine')
-    const statDenied = join(root, 'elsewhere/stat-denied.md')
+    const statDenied = await put(root, 'elsewhere/stat-denied.md')
     const readDenied = await put(root, 'elsewhere/read-denied.md', 'secret')
     const fs: ScanFs = {
-      readdir: nodeScanFs.readdir,
+      ...nodeScanFs,
       stat: async (path) => {
         if (path === statDenied) throw Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' })
         return nodeScanFs.stat(path)
@@ -148,7 +147,7 @@ test('readExternal omits a file whose stat or read throws instead of rejecting',
         return nodeScanFs.readFile(path, encoding)
       },
     }
-    const result = await createScanner(fs).readExternal([statDenied, readDenied, good])
+    const result = await createScanner(fs).readExternal([statDenied, readDenied, good], [root])
     assert.deepEqual(Object.keys(result), [good])
   })
 })
@@ -157,7 +156,7 @@ test('scanWorkspace rejects when an existing ledger cannot be stat-ed or read', 
   await withTempRoot(async (root) => {
     const ledger = await put(root, '.superpowers/sdd/p/progress.md', 'ledger')
     const denied = (failing: 'stat' | 'readFile'): ScanFs => ({
-      readdir: nodeScanFs.readdir,
+      ...nodeScanFs,
       stat: async (path) => {
         if (failing === 'stat' && path === ledger) throw Object.assign(new Error('EACCES: stat denied'), { code: 'EACCES' })
         return nodeScanFs.stat(path)
@@ -193,8 +192,28 @@ test('a file larger than 1 MiB is absent and never read; exactly 1 MiB is read',
 
     const files = await scanner.scanWorkspace(root)
     assert.deepEqual(paths(files.plans), [edge])
-    const external = await scanner.readExternal([bigExternal])
+    const external = await scanner.readExternal([bigExternal], [root])
     assert.deepEqual(external, {})
     assert.ok(!reads.includes(big) && !reads.includes(bigExternal), 'oversized files must not be read')
+  })
+})
+
+test('rejects a linked directory that leaves the listed root before reading or opening a document', async () => {
+  await withTempRoot(async (temp) => {
+    const root = join(temp, 'project')
+    const other = join(temp, 'other')
+    const outside = await put(other, 'plan.md', '# outside')
+    const nonMarkdown = await put(root, 'plain.txt', 'text')
+    await mkdir(join(root, 'docs/superpowers'), { recursive: true })
+    await symlink(other, join(root, 'docs/superpowers/plans'), 'junction')
+    const alias = join(root, 'docs/superpowers/plans/plan.md')
+    const { fs, reads } = countingFs()
+    const scanner = createScanner(fs)
+
+    assert.deepEqual((await scanner.scanWorkspace(root)).plans, [])
+    assert.deepEqual(await scanner.readExternal([outside, alias, nonMarkdown], [root]), {})
+    assert.equal(await scanner.editorPath(root, 'docs/superpowers/plans/plan.md'), null)
+    assert.equal(await scanner.editorPath(root, 'plain.txt'), null)
+    assert.deepEqual(reads, [])
   })
 })

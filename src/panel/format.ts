@@ -1,4 +1,5 @@
 // Mise en forme pure du panneau : textes, frise, choix des documents ouvrables. Aucun composant, aucun état.
+import { isMarkdownPath, relativeToRoot } from '../model/paths'
 import type { Stage, TaskRow, Workstream } from '../model/workstream'
 import type { AgentRow, ProjectView } from '../protocol'
 
@@ -72,11 +73,9 @@ export const needsUser = (agent: AgentRow): boolean => agent.state === 'blocked'
 export const needsYouFirst = (views: readonly ProjectView[]): ProjectView[] =>
   [...views].sort((a, b) => Number(b.needsYou) - Number(a.needsYou))
 
-const stripTrailingSlash = (root: string): string => (root.length > 1 ? root.replace(/\/+$/, '') : root)
-
-/** Un document ne devient un bouton que sous la racine d'un workspace local (préfixe `${root}/`). */
+// Кнопки панели и воркер одинаково трактуют разделители Windows и границы рабочего дерева.
 export function isUnderAnyRoot(path: string, roots: readonly string[]): boolean {
-  return roots.some((root) => path.startsWith(`${stripTrailingSlash(root)}/`))
+  return isMarkdownPath(path) && roots.some((root) => relativeToRoot(root, path) !== null)
 }
 
 export function pluralize(count: number, singular: string, plural = `${singular}s`): string {

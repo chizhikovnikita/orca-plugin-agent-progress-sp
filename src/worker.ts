@@ -38,7 +38,11 @@ const realSchedule: Schedule = (fn, ms) => {
   return () => clearTimeout(handle)
 }
 
-const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error))
+/** Сообщения файловой системы и хоста могут содержать локальные пути. Записываем только известные коды ошибок. */
+function errorSummary(error: unknown): string {
+  const code = typeof error === 'object' && error !== null ? (error as { code?: unknown }).code : null
+  return typeof code === 'string' && ['EACCES', 'EPERM', 'ENOENT', 'ENOTDIR', 'ELOOP', 'EIO', 'EBUSY'].includes(code) ? code : 'unexpected error'
+}
 
 export function createProgressWorker(orca: OrcaWorkerApi, deps: ProgressDeps = {}): ProgressWorker {
   const scanner = deps.scanner ?? createScanner()
@@ -97,7 +101,7 @@ export function createProgressWorker(orca: OrcaWorkerApi, deps: ProgressDeps = {
     try {
       await orca.host.call('statusBar.update', bar.visible ? { id: STATUS_ITEM, ...bar } : { id: STATUS_ITEM, visible: false })
     } catch (error) {
-      log(`statusBar.update failed: ${messageOf(error)}`)
+      log(`statusBar.update failed: ${errorSummary(error)}`)
     }
   }
 
@@ -131,7 +135,7 @@ export function createProgressWorker(orca: OrcaWorkerApi, deps: ProgressDeps = {
     } catch (error) {
       // Liste vide plutôt que ré-essai à chaque tour : un événement d'agent ou une sortie de la vue relance l'appel.
       agentsByWorkspace.set(workspaceId, [])
-      log(`agents.list failed for ${workspaceId}: ${messageOf(error)}`)
+      log(`agents.list failed: ${errorSummary(error)}`)
     }
   }
 
@@ -165,7 +169,7 @@ export function createProgressWorker(orca: OrcaWorkerApi, deps: ProgressDeps = {
           branch: workspace.branch,
         }))
     } catch (error) {
-      log(`workspace.list failed: ${messageOf(error)}`)
+      log(`workspace.list failed: ${errorSummary(error)}`)
     }
   }
 
@@ -175,11 +179,11 @@ export function createProgressWorker(orca: OrcaWorkerApi, deps: ProgressDeps = {
       const context = await orca.host.call('workspace.readContext')
       if (!focusFromEvent) focus = focusOf(context)
     } catch (error) {
-      log(`workspace.readContext failed: ${messageOf(error)}`)
+      log(`workspace.readContext failed: ${errorSummary(error)}`)
     }
   }
 
-  /** Lit tous les workspaces d'un projet, puis les documents externes qu'ils désignent. Null si une lecture lève. */
+  /** Lit les dossiers Superpowers et les documents liés dans les workspaces du projet. */
   async function scanProject(
     projectKey: string,
     members: ListedWorkspace[],
@@ -200,13 +204,13 @@ export function createProgressWorker(orca: OrcaWorkerApi, deps: ProgressDeps = {
         const wanted = new Set<string>()
         for (const input of inputs) for (const path of externalPointers(input.files, roots, external)) wanted.add(path)
         if (wanted.size === 0) break
-        const found = await scanner.readExternal([...wanted])
+        const found = await scanner.readExternal([...wanted], roots)
         if (Object.keys(found).length === 0) break
         Object.assign(external, found)
       }
       return { projectKey, inputs, external }
     } catch (error) {
-      log(`scan failed for project ${projectKey}: ${messageOf(error)}`)
+      log(`scan failed: ${errorSummary(error)}`)
       return null
     }
   }
@@ -220,7 +224,7 @@ export function createProgressWorker(orca: OrcaWorkerApi, deps: ProgressDeps = {
         persistedMemory = memory
         memoryRead = true
       } catch (error) {
-        log(`storage.get failed: ${messageOf(error)}`)
+        log(`storage.get failed: ${errorSummary(error)}`)
       }
     }
     if (!contextRead) await readInitialContext()
@@ -247,7 +251,7 @@ export function createProgressWorker(orca: OrcaWorkerApi, deps: ProgressDeps = {
         await orca.storage.set(MEMORY_KEY, memory)
         persistedMemory = memory
       } catch (error) {
-        log(`storage.set failed: ${messageOf(error)}`)
+        log(`storage.set failed: ${errorSummary(error)}`)
       }
     }
 
@@ -270,7 +274,7 @@ export function createProgressWorker(orca: OrcaWorkerApi, deps: ProgressDeps = {
       try {
         await runTick()
       } catch (error) {
-        log(`tick failed: ${messageOf(error)}`)
+        log(`tick failed: ${errorSummary(error)}`)
       } finally {
         hasTicked = true
         tickCount++
@@ -299,7 +303,7 @@ export function createProgressWorker(orca: OrcaWorkerApi, deps: ProgressDeps = {
         if (focusedId && rows.some((row) => row.id === focusedId)) await syncAgents((id) => id === focusedId)
         await publish()
       } catch (error) {
-        log(`workspace.changed failed: ${messageOf(error)}`)
+        log(`workspace.changed failed: ${errorSummary(error)}`)
       }
     }),
 
@@ -313,7 +317,7 @@ export function createProgressWorker(orca: OrcaWorkerApi, deps: ProgressDeps = {
         await refreshAgents(workspaceId)
         if (hasTicked) await publish()
       } catch (error) {
-        log(`agent.status.changed failed: ${messageOf(error)}`)
+        log(`agent.status.changed failed: ${errorSummary(error)}`)
       }
     }),
 
@@ -323,10 +327,18 @@ export function createProgressWorker(orca: OrcaWorkerApi, deps: ProgressDeps = {
     }),
 
     orca.panels.handle('progress.openFile', async ({ workspaceId, path }) => {
+      if (typeof workspaceId !== 'string' || typeof path !== 'string') return { opened: false }
       const target = resolveOpenTarget(rows, workspaceId, path)
       if (!target) return { opened: false }
-      await orca.host.call('editor.open', target)
-      return { opened: true }
+      const verified = await scanner.editorPath(target.root, target.path)
+      if (!verified) return { opened: false }
+      try {
+        await orca.host.call('editor.open', { workspaceId: target.workspaceId, path: verified })
+        return { opened: true }
+      } catch (error) {
+        log(`editor.open failed: ${errorSummary(error)}`)
+        return { opened: false }
+      }
     }),
 
     orca.panels.handle('progress.focusTerminal', async ({ terminalId }) => {

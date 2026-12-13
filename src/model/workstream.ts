@@ -1,8 +1,9 @@
 // Assemblage des workstreams : pur, sans import Node ni Orca. `now` est toujours passé par l'appelant.
 // Un chantier est une chaîne de documents reliés par des pointeurs explicites (ledger -> plan -> spec -> intent).
 
-import { docLabel, fileDate, parsePlanTasks, planSpecPointer, repoRootOf, specIntentPointer } from './docs'
+import { docLabel, fileDate, parsePlanTasks, planSpecPointer, specIntentPointer } from './docs'
 import { parseLedger, type LedgerRead } from './ledger'
+import { isAbsolutePath, isMarkdownPath, normalizePath, pathKey, relativeToRoot as relativeTo } from './paths'
 
 export type DocFile = { path: string; text: string; mtimeMs: number }
 export type WorkspaceFiles = { intents: DocFile[]; specs: DocFile[]; plans: DocFile[]; ledgers: DocFile[] }
@@ -58,28 +59,28 @@ const INTENT_FOLDERS = ['intents']
 // Chemins et résolution des pointeurs
 // ---------------------------------------------------------------------------------------------
 
-/** Un document retrouvé : `ws` est le workspace du projet qui le porte, null s'il vient de `external`. */
-type Located = { file: DocFile; ws: WorkspaceInput | null }
+/** Un document retrouvé et le workspace du projet qui le porte. */
+type Located = { file: DocFile; ws: WorkspaceInput }
 
 type Context = {
   projectKey: string
   workspaces: WorkspaceInput[]
-  /** workspaceId -> chemin relatif à la racine -> fichier (intents, specs, plans). */
+  /** workspaceId -> chemin absolu normalisé -> fichier (intents, specs, plans). */
   index: Map<string, Map<string, DocFile>>
   external: Record<string, DocFile>
 }
 
 function baseName(path: string): string {
-  return path.slice(path.lastIndexOf('/') + 1)
+  const slashes = path.replace(/\\/g, '/')
+  return slashes.slice(slashes.lastIndexOf('/') + 1)
 }
 
-function stripTrailingSlash(root: string): string {
-  return root.length > 1 ? root.replace(/\/+$/, '') : root
-}
-
-function relativeTo(root: string, path: string): string | null {
-  const prefix = `${stripTrailingSlash(root)}/`
-  return path.startsWith(prefix) ? path.slice(prefix.length) : null
+function absolutePointer(pointer: string, root: string | undefined): string | null {
+  const path = normalizePath(pointer)
+  if (!path || !isMarkdownPath(path)) return null
+  if (isAbsolutePath(path)) return path
+  const base = root && normalizePath(root)
+  return base ? `${base.endsWith('/') ? base : base + '/'}${path}` : null
 }
 
 /** Workspace du projet dont la racine contient ce chemin (la plus profonde gagne). */
@@ -95,19 +96,20 @@ function ownerOf(ctx: Context, path: string): WorkspaceInput | null {
 function buildContext(projectKey: string, workspaces: WorkspaceInput[], external: Record<string, DocFile>): Context {
   const index = new Map<string, Map<string, DocFile>>()
   for (const ws of workspaces) {
-    const byRel = new Map<string, DocFile>()
+    const byPath = new Map<string, DocFile>()
     for (const file of [...ws.files.intents, ...ws.files.specs, ...ws.files.plans]) {
-      byRel.set(relativeTo(ws.root, file.path) ?? file.path, file)
+      const path = normalizePath(file.path)
+      if (path && relativeTo(ws.root, path) !== null) byPath.set(pathKey(path), file)
     }
-    index.set(ws.workspaceId, byRel)
+    index.set(ws.workspaceId, byPath)
   }
   return { projectKey, workspaces, index, external }
 }
 
 /**
  * Pointeur -> document. Relatif : contre la racine du document qui le porte. Absolu sous la racine d'un
- * workspace du projet : lu dans les fichiers de ce workspace. Absolu ailleurs : `external`, puis le même nom
- * de fichier dans le dossier correspondant du workspace d'origine (`home`). Sinon null.
+ * workspace du projet : lu dans les fichiers de ce workspace. Si le lien ne peut pas être suivi, cherche le même
+ * nom de fichier dans le dossier correspondant du workspace d'origine (`home`).
  */
 function resolvePointer(
   ctx: Context,
@@ -116,24 +118,17 @@ function resolvePointer(
   home: WorkspaceInput,
   folders: readonly string[],
 ): Located | null {
-  let abs = pointer
-  if (!pointer.startsWith('/')) {
-    const base = ownerOf(ctx, carrierPath)?.root ?? repoRootOf(carrierPath)
-    if (base === null) return null
-    abs = `${stripTrailingSlash(base)}/${pointer}`
-  }
+  const abs = absolutePointer(pointer, ownerOf(ctx, carrierPath)?.root)
+  if (!abs) return null
   const owner = ownerOf(ctx, abs)
   if (owner) {
-    const rel = relativeTo(owner.root, abs)
-    const file = rel === null ? undefined : ctx.index.get(owner.workspaceId)?.get(rel)
+    const file = ctx.index.get(owner.workspaceId)?.get(pathKey(abs)) ?? ctx.external[abs]
     if (file) return { file, ws: owner }
   }
-  const external = ctx.external[abs]
-  // Un fichier lu hors de l'index mais sous la racine d'un workspace garde une clé relative à cette racine.
-  if (external) return { file: external, ws: ownerOf(ctx, abs) }
   const name = baseName(abs)
   for (const folder of folders) {
-    const file = ctx.index.get(home.workspaceId)?.get(`${DOC_DIR}/${folder}/${name}`)
+    const local = absolutePointer(`${DOC_DIR}/${folder}/${name}`, home.root)
+    const file = local ? ctx.index.get(home.workspaceId)?.get(pathKey(local)) : undefined
     if (file) return { file, ws: home }
   }
   return null
@@ -141,17 +136,17 @@ function resolvePointer(
 
 /** Identité d'un document dans le projet : sa clé de chantier s'il en ouvre un. */
 function idOf(ctx: Context, located: Located): string {
-  if (located.ws === null) return `abs:${located.file.path}`
   return `${ctx.projectKey}:${relativeTo(located.ws.root, located.file.path) ?? located.file.path}`
 }
 
 // ---------------------------------------------------------------------------------------------
-// Chemins désignés hors du projet
+// Chemins désignés hors des dossiers scannés
 // ---------------------------------------------------------------------------------------------
 
 type PointerKind = 'ledger' | 'plan' | 'spec'
 
 function kindOfPath(path: string): PointerKind | null {
+  path = path.replace(/\\/g, '/')
   if (path.includes('/.superpowers/sdd/')) return 'ledger'
   if (path.includes(`/${DOC_DIR}/plans/`)) return 'plan'
   if (path.includes(`/${DOC_DIR}/specs/`) || path.includes(`/${DOC_DIR}/intents/`)) return 'spec'
@@ -165,7 +160,7 @@ function pointerOf(kind: PointerKind, text: string): string | null {
 }
 
 // Ce que le scanner lit déjà sous une racine : les .md directs de ces trois dossiers.
-const SCANNED_DOC = /^docs\/superpowers\/(?:intents|specs|plans)\/[^/]+\.md$/
+const SCANNED_DOC = /^docs\/superpowers\/(?:intents|specs|plans)\/[^/]+\.md$/i
 
 function coveredByScan(path: string, roots: readonly string[]): boolean {
   return roots.some((root) => SCANNED_DOC.test(relativeTo(root, path) ?? ''))
@@ -182,8 +177,8 @@ function deepestRoot(path: string, roots: readonly string[]): string | null {
 
 /**
  * Chemins absolus que les ledgers, plans et specs désignent (ceux du workspace, et ceux des documents externes
- * déjà lus dans `known`), que le scanner ne lit pas (hors des racines du projet, ou sous une racine mais hors de
- * docs/superpowers/{intents,specs,plans}) et qui ne sont pas encore connus.
+ * déjà lus dans `known`), sous une racine du projet mais hors de docs/superpowers/{intents,specs,plans}
+ * et qui ne sont pas encore connus.
  * Le worker les lit, puis rappelle : le plan lu mène à sa spec, la spec à son intent.
  */
 export function externalPointers(
@@ -195,20 +190,15 @@ export function externalPointers(
   const consider = (kind: PointerKind, doc: DocFile) => {
     const pointer = pointerOf(kind, doc.text)
     if (pointer === null) return
-    let abs = pointer
-    if (!pointer.startsWith('/')) {
-      // Même base que resolvePointer : la racine du workspace qui porte le document, sinon celle du dépôt.
-      const base = deepestRoot(doc.path, projectRoots) ?? repoRootOf(doc.path)
-      if (base === null) return
-      abs = `${stripTrailingSlash(base)}/${pointer}`
-    }
-    if (coveredByScan(abs, projectRoots) || abs in known || found.includes(abs)) return
+    const abs = absolutePointer(pointer, deepestRoot(doc.path, projectRoots) ?? undefined)
+    if (!abs || deepestRoot(abs, projectRoots) === null || coveredByScan(abs, projectRoots) || abs in known || found.includes(abs)) return
     found.push(abs)
   }
   for (const doc of files.ledgers) consider('ledger', doc)
   for (const doc of files.plans) consider('plan', doc)
   for (const doc of [...files.specs, ...files.intents]) consider('spec', doc)
   for (const doc of Object.values(known)) {
+    if (deepestRoot(doc.path, projectRoots) === null) continue
     const kind = kindOfPath(doc.path)
     if (kind !== null) consider(kind, doc)
   }
@@ -383,7 +373,7 @@ function labelOf(instance: Instance): string {
   if (instance.ledger) {
     const planPath = instance.ledger.read.planPath
     if (planPath !== null) return docLabel(baseName(planPath))
-    const segments = instance.ledger.file.path.split('/')
+    const segments = instance.ledger.file.path.split(/[\\/]/)
     return segments.length >= 2 ? segments[segments.length - 2] : baseName(instance.ledger.file.path)
   }
   return instance.key

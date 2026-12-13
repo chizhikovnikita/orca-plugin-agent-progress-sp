@@ -1,5 +1,6 @@
 // Joue le panneau comme Orca le ferait : mockHost, le worker est simulé par `requests`, les changements par `view.post`.
 import { afterEach, assert, mockHost, mount, test, type TestPanel } from 'orca/testing'
+import { isUnderAnyRoot } from './panel/format'
 import type { TaskRow } from './model/workstream'
 import * as panelModule from './panel'
 import { retryDelay, snapshotRetry } from './panel/state'
@@ -716,4 +717,13 @@ test('closing the panel stops the snapshot retries', async () => {
   const callsAtClose = calls
   await sleep(60)
   assert.equal(calls, callsAtClose, 'no request is sent after the panel is closed')
+})
+
+test('document buttons use the same path rules on Windows and POSIX', () => {
+  const roots = ['C:/Projects/App', '/work/app']
+  assert.equal(isUnderAnyRoot('c:\\Projects\\App\\docs\\plan.md', roots), true)
+  assert.equal(isUnderAnyRoot('C:/Projects/App2/plan.md', roots), false)
+  assert.equal(isUnderAnyRoot('/work/app/../file.md', roots), false)
+  assert.equal(isUnderAnyRoot('/work/app/plan.txt', roots), false)
+  assert.equal(isUnderAnyRoot('/work/app/plan.md', roots), true)
 })

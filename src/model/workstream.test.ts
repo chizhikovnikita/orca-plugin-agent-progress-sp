@@ -233,15 +233,14 @@ test('without any ledger, each workspace of the project shows the plan once', ()
   assert.equal(only(result.byWorkspace.w2).key, `p1:${PLAN_REL}`)
 })
 
-test('a plan outside the project, read through external, is keyed by its absolute path', () => {
+test('ignores a plan outside the project even if it is in the supplied document map', () => {
   const planPath = '/ext/repo/docs/superpowers/plans/2026-09-16-x.md'
   const ledger = doc('/r/.superpowers/sdd/x/progress.md', ledgerText(planPath, ['Task 1: complete']), now - HOUR)
   const external = { [planPath]: doc(planPath, planText()) }
   const workstream = only(build([workspace('w1', '/r', { ledgers: [ledger] })], {}, external).byWorkspace.w1)
-  assert.equal(workstream.key, `abs:${planPath}`)
-  assert.equal(workstream.tasksTotal, 3)
-  assert.equal(workstream.tasks[0].title, 'first step')
-  assert.equal(workstream.docs.plan, planPath)
+  assert.equal(workstream.key, 'p1:.superpowers/sdd/x/progress.md')
+  assert.equal(workstream.tasksTotal, 1)
+  assert.equal(workstream.docs.plan, undefined)
 })
 
 test('an unresolved absolute plan falls back to the same file name in the workspace plans folder', () => {
@@ -273,21 +272,21 @@ test('a plan found nowhere is noted and the tasks come from the ledger', () => {
   assert.equal(workstream.label, 'x')
 })
 
-test('externalPointers lists absolute paths outside the project roots and skips the known ones', () => {
+test('externalPointers rejects paths outside the project and skips files in scanned directories', () => {
   const external = '/ext/repo/docs/superpowers/plans/2026-09-16-x.md'
   const ledger = doc('/r/.superpowers/sdd/x/progress.md', ledgerText(external, ['Task 1: complete']))
   const inside = doc('/r/.superpowers/sdd/y/progress.md', ledgerText('/r/docs/superpowers/plans/2026-11-01-y.md', ['Task 1: complete']))
   const input = files({ ledgers: [ledger, inside] })
-  assert.deepEqual(externalPointers(input, ['/r'], {}), [external])
+  assert.deepEqual(externalPointers(input, ['/r'], {}), [])
   assert.deepEqual(externalPointers(input, ['/r'], { [external]: doc(external, planText()) }), [])
 })
 
-test('externalPointers follows the spec pointer of a plan already read outside the project', () => {
-  const planPath = '/ext/repo/docs/superpowers/plans/2026-09-16-x.md'
-  const specPath = '/ext/repo/docs/superpowers/specs/2026-09-15-x-design.md'
+test('externalPointers follows a linked plan within the project to a spec in another worktree', () => {
+  const planPath = '/r/docs/superpowers/plans/archive/x.md'
+  const specPath = '/r2/docs/superpowers/intents/archive/x.md'
   const ledger = doc('/r/.superpowers/sdd/x/progress.md', ledgerText(planPath, ['Task 1: complete']))
-  const known = { [planPath]: doc(planPath, planText('docs/superpowers/specs/2026-09-15-x-design.md')) }
-  assert.deepEqual(externalPointers(files({ ledgers: [ledger] }), ['/r'], known), [specPath])
+  const known = { [planPath]: doc(planPath, planText(specPath)) }
+  assert.deepEqual(externalPointers(files({ ledgers: [ledger] }), ['/r', '/r2'], known), [specPath])
 })
 
 test('same project, absolute pointer: the ledger of one workspace designates the plan of another', () => {
