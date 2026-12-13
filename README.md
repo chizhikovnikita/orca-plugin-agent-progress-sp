@@ -1,4 +1,5 @@
-> **Fork** [chizhikovnikita/orca-plugin-agent-progress-sp](https://github.com/chizhikovnikita/orca-plugin-agent-progress-sp), derived from [eRom/orca-plugin-agent-progress-sp](https://github.com/eRom/orca-plugin-agent-progress-sp). For a reviewed revision, follow the [installation and verification guide](docs/security/SECURE_INSTALLATION.md). Replace `<reviewed-40-hex-commit>` with the full approved SHA once published.
+> **Fork** [chizhikovnikita/orca-plugin-agent-progress-sp](https://github.com/chizhikovnikita/orca-plugin-agent-progress-sp), derived from [eRom/orca-plugin-agent-progress-sp](https://github.com/eRom/orca-plugin-agent-progress-sp). For a reviewed revision, follow the [installation and verification guide](docs/security/SECURE_INSTALLATION.md). Replace `<reviewed-40-hex-commit>` with the full approved SHA.
+> [Security audit and remaining risks](docs/security/ORCA_PLUGINS_SECURITY_AUDIT.md) · [SBOM](docs/security/sbom/bom.cdx.json)
 
 # Agent Progress for Superpowers
 

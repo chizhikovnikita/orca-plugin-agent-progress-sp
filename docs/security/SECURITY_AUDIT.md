@@ -1,8 +1,19 @@
 # Agent Progress SP — отчёт о безопасности
 
-13 декабря 2026 года. Репозиторий [chizhikovnikita/orca-plugin-agent-progress-sp](https://github.com/chizhikovnikita/orca-plugin-agent-progress-sp/tree/c63ea60e5aa8f4d99c7014d488915e407b279ed1), версия 0.2.1. Проверен `main` на `c63ea60e5aa8f4d99c7014d488915e407b279ed1`. До правок дерево было чистым. [Оригинал eRom/orca-plugin-agent-progress-sp](https://github.com/eRom/orca-plugin-agent-progress-sp/tree/c63ea60e5aa8f4d99c7014d488915e407b279ed1) имел тот же SHA, расхождение истории 0/0. Локальные изменения хранятся на `audit/hardening`. Удалённая ветка не менялась.
+13 декабря 2026 года. Репозиторий [chizhikovnikita/orca-plugin-agent-progress-sp](https://github.com/chizhikovnikita/orca-plugin-agent-progress-sp/tree/c63ea60e5aa8f4d99c7014d488915e407b279ed1), версия 0.2.1. Проверен `main` на `c63ea60e5aa8f4d99c7014d488915e407b279ed1`. До правок дерево было чистым. [Оригинал eRom/orca-plugin-agent-progress-sp](https://github.com/eRom/orca-plugin-agent-progress-sp/tree/c63ea60e5aa8f4d99c7014d488915e407b279ed1) имел тот же SHA, расхождение истории 0/0. Исправления находятся в ветке `audit/hardening`. Исходная ветка main сохранена.
 
 **Решение о допуске** — только проверка в изоляции. Исходные файлы после исправлений привязаны к [SHA256SUMS](SHA256SUMS). Для рабочего компьютера остаётся обязательной проверка поведения в [тестовом профиле](SECURE_INSTALLATION.md).
+
+## Проверенная ревизия
+
+Исправления и первоначальные отчёты зафиксированы в [`ddb68ce3fdd672d179f824663e01a7847ee3500e`](https://github.com/chizhikovnikita/orca-plugin-agent-progress-sp/commit/ddb68ce3fdd672d179f824663e01a7847ee3500e). В [сводном отчёте](ORCA_PLUGINS_SECURITY_AUDIT.md) приведены результаты всех шести форков. Для проверки конкретной ревизии используйте [инструкцию по установке](SECURE_INSTALLATION.md).
+
+Историю проверили Gitleaks с учётом разобранных совпадений. Копию восстановили из Git-bundle и проверили через `git fsck`. Контрольные суммы совпали для всех файлов поставки (57). Скрипт контроля отклонил все синтетические подмены (3 из 3). Значения ниже относятся к указанному коммиту. При изменении README меняется и список сумм.
+
+| Документ на проверенной ревизии | SHA-256 |
+|---|---|
+| [SHA256SUMS](https://github.com/chizhikovnikita/orca-plugin-agent-progress-sp/blob/ddb68ce3fdd672d179f824663e01a7847ee3500e/docs/security/SHA256SUMS) | `82a9dd08b0405d6d125c6df28b4bb188c5dd3c5174a7aa5f0a27d6616b0f5993` |
+| [CycloneDX](https://github.com/chizhikovnikita/orca-plugin-agent-progress-sp/blob/ddb68ce3fdd672d179f824663e01a7847ee3500e/docs/security/sbom/bom.cdx.json) | `b80d43e9653f6765d4121ac9d7e8e35dda218b381b1a9f55178c219bc089e871` |
 
 ## Область и метод
 
